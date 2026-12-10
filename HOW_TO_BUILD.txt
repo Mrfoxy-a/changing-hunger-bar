@@ -1,0 +1,22 @@
+PIZZA FOOD BAR (Fabric mod for Minecraft 26.4)
+
+What it does
+- Your food bar shows pizza slices.
+- When you finish eating something, the whole bar turns into that food's icon.
+- The last food is remembered after you restart the game.
+- Pizza textures are built in, so you do NOT need the separate resource pack.
+
+How to get the .jar (no programming needed, uses free GitHub)
+1. Make a free account at github.com and click New repository (name it anything).
+2. On the new repository page click "uploading an existing file".
+3. Unzip this project and drag ALL of its contents into the page
+   (the folders src and .github, plus build.gradle, settings.gradle, gradle.properties).
+   Make sure the hidden .github folder is included, it does the building.
+4. Click Commit changes.
+5. Open the Actions tab and wait for the "build" run to turn green (a few minutes).
+6. Click the run, scroll to Artifacts and download "pizza-food-bar-jar".
+7. Unzip it. The .jar inside goes into your Minecraft mods folder.
+
+You also need Fabric Loader and Fabric API installed for 26.4.
+
+If the build run turns red, open it, copy the error text and send it to me.

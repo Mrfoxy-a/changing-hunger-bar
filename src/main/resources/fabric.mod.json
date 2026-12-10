@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "pizzafoodbar",
+  "version": "${version}",
+  "name": "Pizza Food Bar",
+  "description": "Your food bar is pizza, and after you eat something it turns into that food.",
+  "authors": ["You"],
+  "license": "MIT",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["com.pizzafoodbar.PizzaFoodBarClient"]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.0",
+    "minecraft": "~26.4",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}
