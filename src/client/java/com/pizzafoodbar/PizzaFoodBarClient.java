@@ -125,10 +125,7 @@ public class PizzaFoodBarClient implements ClientModInitializer {
 			int x = right - i * STEP - ICON;
 			int y = baseY + (shake ? ThreadLocalRandom.current().nextInt(3) - 1 : 0);
 
-			graphics.fill(x + 1, y, x + ICON - 1, y + ICON, SLOT_EDGE);
-			graphics.fill(x, y + 1, x + ICON, y + ICON - 1, SLOT_EDGE);
-			graphics.fill(x + 1, y + 1, x + ICON - 1, y + ICON - 1, SLOT_FILL);
-
+			
 			if (food >= i * 2 + 2) {
 				drawItemIcon(graphics, x, y);
 			} else if (food == i * 2 + 1) {
