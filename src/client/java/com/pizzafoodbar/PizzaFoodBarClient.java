@@ -1,6 +1,9 @@
 package com.pizzafoodbar;
 
 import java.io.IOException;
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -8,13 +11,13 @@ import java.util.concurrent.ThreadLocalRandom;
 
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
@@ -22,24 +25,16 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 
-/**
- * Pizza food bar.
- *
- * Until you eat something, the food bar shows pizza slices (textures bundled in this mod).
- * Once you finish eating a food, every icon in the bar becomes that food's item icon.
- * The last food is remembered between game restarts.
- */
 public class PizzaFoodBarClient implements ClientModInitializer {
-	private static final Identifier SLOT_EMPTY = Identifier.fromNamespaceAndPath("pizzafoodbar", "hud/slot_empty");
+	private static final int SLOT_EDGE = 0xDC3B1F0E;
+	private static final int SLOT_FILL = 0x96281409;
 
-	private static final int ICON = 9;       // size of a vanilla food icon in GUI pixels
-	private static final int STEP = 8;       // distance between icons
-	private static final int BAR_Y_OFFSET = 39; // vanilla: bar sits 39px above the bottom of the screen
+	private static final int ICON = 9;
+	private static final int STEP = 8;
+	private static final int BAR_Y_OFFSET = 39;
 
-	/** The food that the bar currently shows, or null to show pizza. */
 	private static ItemStack lastFood = null;
 
-	// eating tracking
 	private static Item usingFood = null;
 	private static int usingRemaining = Integer.MAX_VALUE;
 	private static boolean loaded = false;
@@ -48,17 +43,36 @@ public class PizzaFoodBarClient implements ClientModInitializer {
 	public void onInitializeClient() {
 		ClientTickEvents.END_CLIENT_TICK.register(PizzaFoodBarClient::tick);
 
-		HudElementRegistry.replaceElement(VanillaHudElements.FOOD_BAR, original -> (graphics, deltaTracker) -> {
-			if (lastFood == null) {
-				// nothing eaten yet: let the game draw the (pizza) food bar
-				original.extractRenderState(graphics, deltaTracker);
-				return;
-			}
-			drawFoodItemBar(graphics);
-		});
+		HudElementRegistry.replaceElement(VanillaHudElements.FOOD_BAR, PizzaFoodBarClient::wrap);
 	}
 
-	// ---------------------------------------------------------------- tracking
+	private static HudElement wrap(HudElement original) {
+		InvocationHandler handler = (proxy, method, args) -> {
+			if (method.getDeclaringClass() == Object.class) {
+				return switch (method.getName()) {
+					case "equals" -> proxy == args[0];
+					case "hashCode" -> System.identityHashCode(proxy);
+					default -> "PizzaFoodBarHudElement";
+				};
+			}
+			if (method.isDefault()) {
+				return InvocationHandler.invokeDefault(proxy, method, args);
+			}
+			if (lastFood == null) {
+				try {
+					return method.invoke(original, args);
+				} catch (InvocationTargetException e) {
+					throw e.getCause();
+				}
+			}
+			if (args != null && args.length > 0 && args[0] instanceof GuiGraphicsExtractor graphics) {
+				drawFoodItemBar(graphics);
+			}
+			return null;
+		};
+		return (HudElement) Proxy.newProxyInstance(
+				HudElement.class.getClassLoader(), new Class<?>[] { HudElement.class }, handler);
+	}
 
 	private static void tick(Minecraft client) {
 		LocalPlayer player = client.player;
@@ -81,8 +95,6 @@ public class PizzaFoodBarClient implements ClientModInitializer {
 				usingFood = null;
 			}
 		} else {
-			// stopped using an item: if it was food and the timer had run out, it was eaten
-			// (if you cancelled early, plenty of ticks were still remaining)
 			if (usingFood != null && usingRemaining <= 2) {
 				lastFood = new ItemStack(usingFood);
 				save(usingFood);
@@ -92,15 +104,12 @@ public class PizzaFoodBarClient implements ClientModInitializer {
 		}
 	}
 
-	// ---------------------------------------------------------------- rendering
-
 	private static void drawFoodItemBar(GuiGraphicsExtractor graphics) {
 		Minecraft mc = Minecraft.getInstance();
 		LocalPlayer player = mc.player;
 		if (player == null || player.isCreative() || player.isSpectator()) {
 			return;
 		}
-		// vanilla shows the mount's health instead of food while riding a living mount
 		if (player.getVehicle() instanceof LivingEntity) {
 			return;
 		}
@@ -116,12 +125,13 @@ public class PizzaFoodBarClient implements ClientModInitializer {
 			int x = right - i * STEP - ICON;
 			int y = baseY + (shake ? ThreadLocalRandom.current().nextInt(3) - 1 : 0);
 
-			graphics.blitSprite(RenderPipelines.GUI_TEXTURED, SLOT_EMPTY, x, y, ICON, ICON);
+			graphics.fill(x + 1, y, x + ICON - 1, y + ICON, SLOT_EDGE);
+			graphics.fill(x, y + 1, x + ICON, y + ICON - 1, SLOT_EDGE);
+			graphics.fill(x + 1, y + 1, x + ICON - 1, y + ICON - 1, SLOT_FILL);
 
 			if (food >= i * 2 + 2) {
 				drawItemIcon(graphics, x, y);
 			} else if (food == i * 2 + 1) {
-				// half eaten: only the right half is still there
 				graphics.enableScissor(x + ICON / 2, y, x + ICON, y + ICON);
 				drawItemIcon(graphics, x, y);
 				graphics.disableScissor();
@@ -137,8 +147,6 @@ public class PizzaFoodBarClient implements ClientModInitializer {
 		graphics.pose().popMatrix();
 	}
 
-	// ---------------------------------------------------------------- saving
-
 	private static Path saveFile() {
 		return FabricLoader.getInstance().getConfigDir().resolve("pizza-food-bar.txt");
 	}
@@ -148,7 +156,6 @@ public class PizzaFoodBarClient implements ClientModInitializer {
 			Identifier id = BuiltInRegistries.ITEM.getKey(item);
 			Files.writeString(saveFile(), id.toString(), StandardCharsets.UTF_8);
 		} catch (IOException | RuntimeException ignored) {
-			// not important enough to crash the game
 		}
 	}
 
@@ -164,7 +171,6 @@ public class PizzaFoodBarClient implements ClientModInitializer {
 			}
 			BuiltInRegistries.ITEM.getOptional(id).ifPresent(item -> lastFood = new ItemStack(item));
 		} catch (IOException | RuntimeException ignored) {
-			// fall back to pizza
 		}
 	}
 }
